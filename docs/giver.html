@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="robots" content="noindex">
+<title>Your pass-on · Wardo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap fadeup">
+<a class="brand" href="./">wardo</a>
+<div id="app"><div class="skeleton"></div></div>
+<hr class="rule">
+<p class="foot">Passed on with <a href="./">Wardo</a> — because good clothes deserve second lives.<br>
+<a href="./">Pass on something of yours &rarr;</a></p>
+
+<script>
+const API = 'https://trfxjsaasyooaltvhbuo.supabase.co/functions/v1/passon';
+const app = document.getElementById('app');
+const secret = new URLSearchParams(location.search).get('g') || '';
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function nothing() {
+  app.textContent = '';
+  app.append(el('h1', null, 'Nothing here.'), el('p', 'sub', 'This link doesn’t point to a pass-on. Maybe it was mistyped?'));
+  const a = el('a', 'btn', 'Pass something on'); a.href = './'; app.append(a);
+}
+async function load() {
+  if (!secret) return nothing();
+  let card;
+  try {
+    const res = await fetch(API + '/api/giver/' + encodeURIComponent(secret));
+    if (!res.ok) return nothing();
+    card = await res.json();
+  } catch { return nothing(); }
+  app.textContent = '';
+
+  app.append(el('h1', null, card.item_title), el('p', 'sub', 'Your pass-on, at a glance. Keep this link private.'));
+
+  const tl = el('p'); tl.style.marginTop = '20px';
+  [['Offered', true], ['Claimed', card.status !== 'offered'], ['Handed over', card.status === 'handed_over']]
+    .forEach(([label, on]) => {
+      const s = el('span', 'pill' + (on ? ' ink' : ''), label);
+      s.style.marginRight = '8px';
+      tl.append(s);
+    });
+  app.append(tl);
+
+  const img = el('img', 'photo');
+  img.src = card.photo_url; img.alt = card.item_title; img.style.marginTop = '24px';
+  app.append(img);
+
+  if (card.status === 'offered') {
+    const p = el('p', 'sub', 'No one has claimed it yet. Share it where the right person will see it.');
+    p.style.marginTop = '24px'; app.append(p);
+    const wa = el('a', 'btn wa', 'Share on WhatsApp'); wa.href = card.wa_url; app.append(wa);
+    const cp = el('button', 'btn quiet', 'Copy card link');
+    cp.onclick = () => { navigator.clipboard.writeText(card.card_url); cp.textContent = 'Copied'; };
+    app.append(cp);
+  } else if (card.status === 'claimed') {
+    const p = el('p', 'sub'); p.style.marginTop = '24px';
+    p.append(el('b', null, card.claimed_by_name || 'Someone'));
+    p.append(document.createTextNode(card.claim_message ? ' claimed it and said: “' + card.claim_message + '”' : ' claimed it.'));
+    app.append(p, el('p', 'sub', 'Arrange the handoff on WhatsApp, then mark it done.'));
+    const ho = el('button', 'btn', 'Mark as handed over');
+    app.append(ho);
+    ho.onclick = async () => {
+      ho.disabled = true; ho.textContent = 'Saving…';
+      try {
+        const res = await fetch(API + '/api/handover', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ secret })
+        });
+        if (res.ok) location.reload();
+        else { ho.disabled = false; ho.textContent = 'Mark as handed over'; }
+      } catch { ho.disabled = false; ho.textContent = 'Mark as handed over'; }
+    };
+  } else {
+    const p = el('p', 'sub', 'Done. One garment, one more life. 🤍');
+    p.style.marginTop = '24px'; app.append(p);
+    const a = el('a', 'btn', 'Pass on another piece'); a.href = './'; app.append(a);
+  }
+
+  app.append(el('p', 'label', 'Card link'), el('div', 'linkbox', card.card_url));
+}
+load();
+</script>
+</div>
+</body>
+</html>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FFFFFF">
+<title>Pass it on · Wardo</title>
+<meta name="description" content="Send a garment to someone who'll love it next — with its story attached.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Pass it on · Wardo">
+<meta property="og:description" content="Send a garment to someone who'll love it next — with its story attached.">
+<meta property="og:image" content="https://wardocircularfashion.github.io/passon/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap fadeup">
+<a class="brand" href="./">wardo</a>
+<h1>Pass it on.</h1>
+<p class="sub">Something in your closet is done with you — but it isn't done. Send it to someone who'll love it next, with its story attached.</p>
+
+<form id="f">
+  <label class="label" for="photoInput">The piece</label>
+  <div class="pickzone" id="zone">Tap to add a photo of the garment</div>
+  <input id="photoInput" type="file" accept="image/*" hidden>
+
+  <label class="label" for="title">What is it</label>
+  <input type="text" id="title" name="item_title" maxlength="80" placeholder="Banarasi silk kurta, size M" required>
+
+  <label class="label" for="story">Its story</label>
+  <textarea id="story" name="story" maxlength="1200" placeholder="Bought for my sister's sangeet in 2023. Worn to three weddings and one Diwali. Too many compliments to count." required></textarea>
+  <p class="hint">The story is what makes it a hand-me-down, not a hand-out.</p>
+
+  <label class="label" for="giver">From</label>
+  <input type="text" id="giver" name="giver_name" maxlength="60" placeholder="Your name" required>
+
+  <input type="text" name="website" tabindex="-1" autocomplete="off" style="position:absolute;left:-5000px" aria-hidden="true">
+  <button class="btn" id="go" type="submit">Create the pass-on card</button>
+</form>
+
+<div id="done" hidden></div>
+
+<hr class="rule">
+<div class="step"><b>1</b><span>Make a card for the piece — photo and story.</span></div>
+<div class="step"><b>2</b><span>Share it on WhatsApp — family, friends, the building group.</span></div>
+<div class="step"><b>3</b><span>Whoever claims it, you hand it over. Its story continues.</span></div>
+
+<script>
+const API = 'https://trfxjsaasyooaltvhbuo.supabase.co/functions/v1/passon';
+const zone = document.getElementById('zone'), inp = document.getElementById('photoInput');
+let picked = null;
+zone.onclick = () => inp.click();
+inp.onchange = () => {
+  const f = inp.files && inp.files[0];
+  if (!f) return;
+  picked = f;
+  zone.classList.add('has');
+  zone.textContent = '';
+  const img = document.createElement('img');
+  img.alt = 'Your garment';
+  img.src = URL.createObjectURL(f);
+  zone.appendChild(img);
+};
+async function shrink(file) {
+  try {
+    if (!/^image\//.test(file.type)) return file;
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const max = 1600, s = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    if (s === 1 && file.size < 1200000 && file.type === 'image/jpeg') return file;
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    return blob ? new File([blob], 'photo.jpg', { type: 'image/jpeg' }) : file;
+  } catch { return file; }
+}
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+document.getElementById('f').onsubmit = async (e) => {
+  e.preventDefault();
+  if (!picked) { zone.style.borderColor = '#B00020'; zone.scrollIntoView({ behavior: 'smooth' }); return; }
+  const btn = document.getElementById('go');
+  btn.disabled = true; btn.textContent = 'Creating…';
+  try {
+    const fd = new FormData(e.target);
+    fd.set('photo', await shrink(picked));
+    const res = await fetch(API + '/api/create', { method: 'POST', body: fd });
+    const out = await res.json();
+    if (!res.ok) throw new Error(out.error || 'Something went wrong');
+    document.getElementById('f').hidden = true;
+    const d = document.getElementById('done');
+    d.hidden = false;
+    d.append(el('h1', null, 'It’s live.'), el('p', 'sub', 'Share the card. Whoever loves it first, claims it.'));
+    const wa = el('a', 'btn wa', 'Share on WhatsApp'); wa.href = out.wa_url; d.append(wa);
+    const cp = el('button', 'btn quiet', 'Copy card link');
+    cp.onclick = () => { navigator.clipboard.writeText(out.card_url); cp.textContent = 'Copied'; };
+    d.append(cp, el('div', 'linkbox', out.card_url));
+    d.append(el('p', 'label', 'Your private link'));
+    const h = el('p', 'hint', 'This is how you see who claimed it and mark the handover. Save it — it won’t be shown again.');
+    h.style.marginTop = '0'; d.append(h, el('div', 'linkbox', out.giver_url));
+    const cg = el('button', 'btn quiet', 'Copy private link');
+    cg.onclick = () => { navigator.clipboard.writeText(out.giver_url); cg.textContent = 'Copied'; };
+    d.append(cg);
+    d.scrollIntoView({ behavior: 'smooth' });
+  } catch (err) {
+    btn.disabled = false; btn.textContent = 'Create the pass-on card';
+    alert(err.message || 'Something went wrong — try again.');
+  }
+};
+</script>
+</div>
+</body>
+</html>

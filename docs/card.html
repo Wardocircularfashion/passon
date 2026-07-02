@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#FFFFFF">
+<meta name="robots" content="noindex">
+<title>A garment with a story · Wardo</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="A garment with a story — looking for its next keeper">
+<meta property="og:description" content="Passed on with Wardo. Read its story and claim it before someone else does.">
+<meta property="og:image" content="https://wardocircularfashion.github.io/passon/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap fadeup">
+<a class="brand" href="./">wardo</a>
+<div id="app"><div class="skeleton"></div></div>
+<hr class="rule">
+<p class="foot">Passed on with <a href="./">Wardo</a> — because good clothes deserve second lives.<br>
+<a href="./">Pass on something of yours &rarr;</a></p>
+
+<script>
+const API = 'https://trfxjsaasyooaltvhbuo.supabase.co/functions/v1/passon';
+const app = document.getElementById('app');
+const slug = new URLSearchParams(location.search).get('c') || '';
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function nothing() {
+  app.textContent = '';
+  app.append(el('h1', null, 'Nothing here.'), el('p', 'sub', 'This link doesn’t point to a pass-on card. Maybe it was mistyped?'));
+  const a = el('a', 'btn', 'Pass something on'); a.href = './'; app.append(a);
+}
+async function load() {
+  if (!slug) return nothing();
+  let card;
+  try {
+    const res = await fetch(API + '/api/card/' + encodeURIComponent(slug));
+    if (!res.ok) return nothing();
+    card = await res.json();
+  } catch { return nothing(); }
+  document.title = card.item_title + ' · Wardo';
+  app.textContent = '';
+
+  const img = el('img', 'photo');
+  img.src = card.photo_url; img.alt = card.item_title;
+  app.append(img);
+
+  const pillWrap = el('p'); pillWrap.style.marginTop = '24px';
+  pillWrap.append(el('span', 'pill', card.status === 'offered' ? 'Looking for its next keeper' : 'Hand-me-down'));
+  app.append(pillWrap);
+
+  const h = el('h1', null, card.item_title); h.style.marginTop = '12px';
+  app.append(h, el('div', 'story', card.story));
+  const by = el('p', 'byline', 'Passed on by ');
+  by.append(el('b', null, card.giver_name));
+  app.append(by);
+
+  if (card.status === 'offered') {
+    const want = el('button', 'btn', 'I’ll take it');
+    app.append(want);
+    const form = document.createElement('form'); form.hidden = true;
+    form.append(el('label', 'label', 'Your name'));
+    const nameIn = document.createElement('input'); nameIn.type = 'text'; nameIn.maxLength = 60; nameIn.required = true;
+    form.append(nameIn, el('label', 'label', 'Say something to ' + card.giver_name + ' (optional)'));
+    const msgIn = document.createElement('textarea'); msgIn.maxLength = 300; msgIn.style.minHeight = '88px';
+    msgIn.placeholder = 'I’ve always loved this one.';
+    const go = el('button', 'btn', 'Claim it'); go.type = 'submit';
+    form.append(msgIn, go);
+    app.append(form);
+    want.onclick = () => { want.hidden = true; form.hidden = false; nameIn.focus(); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      go.disabled = true; go.textContent = 'Claiming…';
+      try {
+        const res = await fetch(API + '/api/claim', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ slug, name: nameIn.value, message: msgIn.value })
+        });
+        if (res.ok) {
+          form.hidden = true;
+          const done = el('h1', null, 'It’s yours.'); done.style.marginTop = '32px';
+          app.append(done, el('p', 'sub', 'Reply to whoever shared this with you and arrange the handoff. Wear it well.'));
+        } else if (res.status === 409) {
+          location.reload();
+        } else {
+          const out = await res.json().catch(() => ({}));
+          go.disabled = false; go.textContent = 'Claim it';
+          alert(out.error || 'Something went wrong — try again.');
+        }
+      } catch {
+        go.disabled = false; go.textContent = 'Claim it';
+        alert('Something went wrong — try again.');
+      }
+    };
+  } else if (card.status === 'claimed') {
+    const p1 = el('p', 'sub'); p1.style.marginTop = '28px';
+    p1.append(el('span', 'pill ink', 'Claimed'));
+    app.append(p1, el('p', 'sub', (card.claimed_by_name || 'Someone') + ' is giving this its next chapter.'));
+  } else {
+    const p1 = el('p', 'sub'); p1.style.marginTop = '28px';
+    p1.append(el('span', 'pill ink', 'Passed on'));
+    app.append(p1, el('p', 'sub', 'This piece lives on with ' + (card.claimed_by_name || 'its next keeper') + '. The story continues.'));
+  }
+}
+load();
+</script>
+</div>
+</body>
+</html>
